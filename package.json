@@ -1,0 +1,8 @@
+{
+  "name": "tugas1-restful-2428240136",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix restful-api-app/frontend run dev",
+    "dev:api": "npm --prefix restful-api-app run dev"
+  }
+}
