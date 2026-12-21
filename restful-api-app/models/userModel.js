@@ -1,48 +1,84 @@
-const bcrypt = require("bcryptjs");
+const mongoose = require("mongoose");
 
-// Data user awal (in-memory, selaras dengan playerModel.js)
-const users = [
+const alamatSchema = new mongoose.Schema(
   {
-    id: 1,
-    username: "admin",
-    passwordHash: bcrypt.hashSync("admin123", 10),
-    role: "admin",
-    alamat: { jalan: "Jl. Jenderal Sudirman No. 1", kota: "Palembang" }
+    jalan: { type: String, trim: true, default: "" },
+    kota: { type: String, trim: true, default: "" }
+  },
+  { _id: false }
+);
+
+const userSchema = new mongoose.Schema(
+  {
+    username: { type: String, required: true, trim: true },
+    usernameLower: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true
+    },
+    passwordHash: { type: String, required: true },
+    role: {
+      type: String,
+      enum: ["user", "admin"],
+      default: "user"
+    },
+    alamat: {
+      type: alamatSchema,
+      default: undefined
+    }
   },
   {
-    id: 2,
-    username: "user",
-    passwordHash: bcrypt.hashSync("user1234", 10),
-    role: "user",
-    alamat: { jalan: "Jl. Merdeka No. 10", kota: "Palembang" }
+    timestamps: true,
+    toJSON: {
+      virtuals: true,
+      versionKey: false,
+      transform: (_doc, ret) => {
+        ret.id = String(ret._id);
+        return ret;
+      }
+    },
+    toObject: {
+      virtuals: true,
+      versionKey: false,
+      transform: (_doc, ret) => {
+        ret.id = String(ret._id);
+        return ret;
+      }
+    }
   }
-];
+);
 
-let nextUserId = 3;
+const User = mongoose.models.User || mongoose.model("User", userSchema);
 
-function findByUsername(username) {
+async function findByUsername(username) {
   const target = String(username || "").trim().toLowerCase();
-  return users.find((u) => u.username.toLowerCase() === target);
+  if (!target) return null;
+  const doc = await User.findOne({ usernameLower: target });
+  return doc ? doc.toJSON() : null;
 }
 
-function findById(id) {
-  return users.find((u) => u.id === id);
+async function findById(id) {
+  if (!mongoose.Types.ObjectId.isValid(id)) return null;
+  const doc = await User.findById(id);
+  return doc ? doc.toJSON() : null;
 }
 
-function createUser({ username, passwordHash, role = "user", alamat }) {
-  const userBaru = {
-    id: nextUserId++,
-    username: username.trim(),
+async function createUser({ username, passwordHash, role = "user", alamat }) {
+  const bersih = username.trim();
+  const doc = await User.create({
+    username: bersih,
+    usernameLower: bersih.toLowerCase(),
     passwordHash,
     role,
     ...(alamat ? { alamat } : {})
-  };
-
-  users.push(userBaru);
-  return userBaru;
+  });
+  return doc.toJSON();
 }
 
 module.exports = {
+  User,
   findByUsername,
   findById,
   createUser

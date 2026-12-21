@@ -15,6 +15,36 @@ function errorHandler(err, req, res, next) {
     });
   }
 
+  // Error validasi Mongoose
+  if (err.name === "ValidationError") {
+    const detail = Object.values(err.errors || {}).map((e) => e.message);
+    return res.status(400).json({
+      status: "error",
+      message: "Data tidak valid",
+      detail,
+      data: null
+    });
+  }
+
+  // Format ObjectId tidak valid
+  if (err.name === "CastError") {
+    return res.status(400).json({
+      status: "error",
+      message: "Format ID tidak valid",
+      data: null
+    });
+  }
+
+  // Duplikat unique index MongoDB (mis. username)
+  if (err.code === 11000) {
+    const field = Object.keys(err.keyPattern || {})[0] || "data";
+    return res.status(409).json({
+      status: "error",
+      message: `Nilai ${field} sudah dipakai`,
+      data: null
+    });
+  }
+
   const status = err.status || 500;
 
   if (status === 500) {
@@ -22,7 +52,7 @@ function errorHandler(err, req, res, next) {
 
     return res.status(500).json({
       status: "error",
-      message: "Terjadi kesalahan pada server",
+      message: err.message || "Terjadi kesalahan pada server",
       data: null
     });
   }
@@ -30,7 +60,9 @@ function errorHandler(err, req, res, next) {
   res.status(status).json({
     status: "error",
     message: err.message,
-    ...(Array.isArray(err.detail) && err.detail.length > 0 ? { detail: err.detail } : {}),
+    ...(Array.isArray(err.detail) && err.detail.length > 0
+      ? { detail: err.detail }
+      : {}),
     data: null
   });
 }

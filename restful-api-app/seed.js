@@ -1,78 +1,151 @@
 // seed.js
-// Mengisi basis data dengan 3 Klub dan 25 Player. 
-// Aman dijalankan berulang: data lama akan dihapus terlebih dahulu.
-require('dotenv').config({ quiet: true });
+// Mengisi database MongoDB dengan akun uji (admin & user) dan data awal pemain.
+// Aman dijalankan berulang: data lama dihapus dulu agar tidak duplikat.
+const path = require('node:path');
+require('dotenv').config({ path: path.join(__dirname, '.env') });
+
+const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
+const { connectDB } = require('./config/db');
+const { Player } = require('./models/playerModel');
+const { User } = require('./models/userModel');
 
-// ======================================================
-// 1. DEFINISI SCHEMA & MODEL (Sama dengan di app.js)
-// ======================================================
-const klubSchema = new mongoose.Schema({
-  nama: { type: String, required: true },
-  kota: String,
-  stadion: String
-});
-const Klub = mongoose.model('Klub', klubSchema);
-
-const playerSchema = new mongoose.Schema({
-  nama: { type: String, required: true },
-  klub_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Klub', required: true },
-  posisi: { type: String, required: true, enum: ["kiper", "bek", "gelandang", "penyerang"] },
-  nomorPunggung: { type: Number, required: true },
-  kewarganegaraan: { type: String, default: "Indonesia" }
-}, { timestamps: true });
-const Player = mongoose.model('Player', playerSchema);
-
-// ======================================================
-// 2. DATA DUMMY
-// ======================================================
-const NAMA = [
-  'Andi Saputra', 'Budi Sudarsono', 'Citra Pratama', 'Dewi Anggara', 'Eko Purdjianto', 
-  'Fajar Ramadhan', 'Gita Wijaya', 'Haryanto', 'Irfan Bachdim', 'Joko Susilo',
-  'Kurnia Meiga', 'Lukman Hakim', 'Maulana', 'Nadeo Argawinata', 'Oktovianus', 
-  'Pratama Arhan', 'Qori Akbar', 'Rizky Ridho', 'Saddil Ramdani', 'Taufik Hidayat',
-  'Umar Syarief', 'Victor Igbonefo', 'Witan Sulaeman', 'Yandi Sofyan', 'Zalnando'
+const DATA_PEMAIN = [
+  {
+    nama: 'Fajar Ramadhan',
+    klub: 'Garuda FC',
+    posisi: 'gelandang',
+    nomorPunggung: 8,
+    kewarganegaraan: 'Indonesia',
+    alamat: { jalan: 'Jl. Sudirman No. 12', kota: 'Palembang' },
+  },
+  {
+    nama: 'Rizky Pratama',
+    klub: 'Sriwijaya United',
+    posisi: 'penyerang',
+    nomorPunggung: 9,
+    kewarganegaraan: 'Indonesia',
+    alamat: { jalan: 'Jl. Jakabaring No. 5', kota: 'Palembang' },
+  },
+  {
+    nama: 'Andi Saputra',
+    klub: 'Palembang FC',
+    posisi: 'bek',
+    nomorPunggung: 4,
+    kewarganegaraan: 'Indonesia',
+    alamat: { jalan: 'Jl. Veteran No. 21', kota: 'Bandung' },
+  },
+  {
+    nama: 'Nadeo Argawinata',
+    klub: 'Sriwijaya United',
+    posisi: 'kiper',
+    nomorPunggung: 1,
+    kewarganegaraan: 'Indonesia',
+    alamat: { jalan: 'Jl. Demang Lebar Daun No. 18', kota: 'Palembang' },
+  },
+  {
+    nama: 'Pratama Arhan',
+    klub: 'Persib Bandung',
+    posisi: 'bek',
+    nomorPunggung: 12,
+    kewarganegaraan: 'Indonesia',
+    alamat: { jalan: 'Jl. Asia Afrika No. 45', kota: 'Bandung' },
+  },
+  {
+    nama: 'Rizky Ridho',
+    klub: 'Persija Jakarta',
+    posisi: 'bek',
+    nomorPunggung: 5,
+    kewarganegaraan: 'Indonesia',
+    alamat: { jalan: 'Jl. MH Thamrin No. 10', kota: 'Jakarta' },
+  },
+  {
+    nama: 'Witan Sulaeman',
+    klub: 'Persija Jakarta',
+    posisi: 'penyerang',
+    nomorPunggung: 7,
+    kewarganegaraan: 'Indonesia',
+    alamat: { jalan: 'Jl. Gatot Subroto No. 33', kota: 'Jakarta' },
+  },
+  {
+    nama: 'Saddil Ramdani',
+    klub: 'Garuda FC',
+    posisi: 'penyerang',
+    nomorPunggung: 11,
+    kewarganegaraan: 'Indonesia',
+    alamat: { jalan: 'Jl. Basuki Rahmat No. 9', kota: 'Surabaya' },
+  },
+  {
+    nama: 'Marselino Ferdinan',
+    klub: 'Persib Bandung',
+    posisi: 'gelandang',
+    nomorPunggung: 10,
+    kewarganegaraan: 'Indonesia',
+    alamat: { jalan: 'Jl. Dago No. 72', kota: 'Bandung' },
+  },
+  {
+    nama: 'Kurnia Meiga',
+    klub: 'Garuda FC',
+    posisi: 'kiper',
+    nomorPunggung: 20,
+    kewarganegaraan: 'Indonesia',
+    alamat: { jalan: 'Jl. Ijen No. 14', kota: 'Malang' },
+  },
+  {
+    nama: 'Irfan Bachdim',
+    klub: 'Sriwijaya United',
+    posisi: 'penyerang',
+    nomorPunggung: 17,
+    kewarganegaraan: 'Indonesia',
+    alamat: { jalan: 'Jl. Merdeka No. 28', kota: 'Palembang' },
+  },
+  {
+    nama: 'Marc Klok',
+    klub: 'Persib Bandung',
+    posisi: 'gelandang',
+    nomorPunggung: 23,
+    kewarganegaraan: 'Indonesia',
+    alamat: { jalan: 'Jl. Braga No. 88', kota: 'Bandung' },
+  },
 ];
-const POSISI = ['kiper', 'bek', 'gelandang', 'penyerang'];
 
-// ======================================================
-// 3. FUNGSI UTAMA SEEDING
-// ======================================================
 async function main() {
-  // Gunakan URI dari environment atau default ke lokal
-  const DB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/tugas_sepakbola';
-  await mongoose.connect(DB_URI);
-  console.log("✅ Terhubung ke database MongoDB...");
+  await connectDB();
+  console.log('Terhubung ke MongoDB...');
 
-  // Hapus data lama agar tidak menumpuk saat dijalankan berulang
-  await Player.deleteMany({});
-  await Klub.deleteMany({});
-  console.log("🗑️  Data lama berhasil dibersihkan.");
+  await Promise.all([Player.deleteMany({}), User.deleteMany({})]);
 
-  // Insert data Klub
-  const klub = await Klub.insertMany([
-    { nama: 'Sriwijaya FC', kota: 'Palembang', stadion: 'Gelora Sriwijaya' },
-    { nama: 'Persib Bandung', kota: 'Bandung', stadion: 'Gelora Bandung Lautan Api' },
-    { nama: 'Persija Jakarta', kota: 'Jakarta', stadion: 'Jakarta International Stadium' },
+  const [adminHash, userHash] = await Promise.all([
+    bcrypt.hash('admin123', 10),
+    bcrypt.hash('user1234', 10),
   ]);
 
-  // Insert data Player dengan me-mapping array NAMA
-  const players = NAMA.map((nama, i) => ({
-    nama: nama,
-    nomorPunggung: i + 1, // Nomor urut 1-25
-    posisi: POSISI[i % 4], // Pembagian posisi secara bergantian (kiper, bek, dll)
-    klub_id: klub[i % 3]._id, // Dimasukkan ke 3 klub secara bergantian
-    kewarganegaraan: 'Indonesia'
-  }));
-  await Player.insertMany(players);
+  const users = await User.insertMany([
+    {
+      username: 'admin',
+      usernameLower: 'admin',
+      passwordHash: adminHash,
+      role: 'admin',
+      alamat: { jalan: 'Jl. Jenderal Sudirman No. 1', kota: 'Palembang' },
+    },
+    {
+      username: 'user',
+      usernameLower: 'user',
+      passwordHash: userHash,
+      role: 'user',
+      alamat: { jalan: 'Jl. Merdeka No. 10', kota: 'Palembang' },
+    },
+  ]);
 
-  console.log(`🎉 Seed selesai: ${klub.length} klub, ${players.length} player berhasil ditambahkan!`);
-  
-  // Putuskan koneksi setelah selesai
+  const players = await Player.insertMany(DATA_PEMAIN);
+
+  console.log(
+    `Seed selesai: ${users.length} user (admin & user) dan ${players.length} pemain tersimpan di MongoDB.`
+  );
   await mongoose.disconnect();
 }
 
-main().catch((err) => { 
-  console.error("❌ Terjadi kesalahan:", err.message); 
-  process.exit(1); 
+main().catch((err) => {
+  console.error('Gagal menjalankan seed:', err.message);
+  process.exit(1);
 });

@@ -6,6 +6,7 @@ require('dotenv').config({
 const express = require('express');
 const cors = require('cors');
 
+const { connectDB } = require('./restful-api-app/config/db');
 const logger = require('./restful-api-app/middlewares/logger');
 const { notFound, errorHandler } = require('./restful-api-app/middlewares/errorHandler');
 
@@ -26,7 +27,6 @@ const allowedOrigins = (process.env.CORS_ORIGIN || '')
 app.use(logger);
 app.use(cors({
   origin(origin, callback) {
-    // Izinkan request tanpa Origin (Postman, curl, health check)
     if (!origin) return callback(null, true);
     const cleanOrigin = origin.replace(/\/+$/, '');
     if (allowedOrigins.includes('*') || allowedOrigins.includes(cleanOrigin)) {
@@ -39,23 +39,45 @@ app.use(cors({
 }));
 app.use(express.json());
 
+// Pastikan koneksi MongoDB aktif sebelum mengakses route data/auth
+async function ensureDB(req, res, next) {
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
 // ---------- Route dasar ----------
 app.get('/', (req, res) => {
-  res.send('RESTful API Liga Sepak Bola berjalan!');
+  res.json({
+    nama: 'Nada Salsabilah',
+    npm: '2428240136',
+    aplikasi: 'RESTful API Liga Sepak Bola (MongoDB Atlas + JWT)',
+    status: 'running',
+  });
 });
 
 // ---------- Route per modul ----------
-app.use('/auth', authRoutes);
-app.use('/players', playerRoutes);
+app.use('/auth', ensureDB, authRoutes);
+app.use('/players', ensureDB, playerRoutes);
 
 // ---------- Handler 404 dan error handler (paling bawah) ----------
 app.use(notFound);
 app.use(errorHandler);
 
 if (require.main === module) {
-  app.listen(PORT, () => {
-    console.log(`Server berjalan di http://localhost:${PORT}`);
-  });
+  connectDB()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log(`Server berjalan di http://localhost:${PORT} (MongoDB terhubung)`);
+      });
+    })
+    .catch((err) => {
+      console.error('Gagal terhubung ke MongoDB:', err.message);
+      process.exit(1);
+    });
 }
 
 module.exports = app;
