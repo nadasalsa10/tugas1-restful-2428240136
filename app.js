@@ -11,13 +11,14 @@ const logger = require('./restful-api-app/middlewares/logger');
 const { notFound, errorHandler } = require('./restful-api-app/middlewares/errorHandler');
 
 const playerRoutes = require('./restful-api-app/routes/playerRoutes');
+const klubRoutes = require('./restful-api-app/routes/klubRoutes');
+const posisiRoutes = require('./restful-api-app/routes/posisiRoutes');
 const authRoutes = require('./restful-api-app/routes/authRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 // Mendukung satu atau beberapa origin dipisahkan koma pada CORS_ORIGIN
-// (mis. http://localhost:5173,https://2428240136-frontend.vercel.app)
 const allowedOrigins = (process.env.CORS_ORIGIN || '')
   .split(',')
   .map((item) => item.trim().replace(/\/+$/, ''))
@@ -55,12 +56,16 @@ app.get('/', (req, res) => {
     nama: 'Nada Salsabilah',
     npm: '2428240136',
     aplikasi: 'RESTful API Liga Sepak Bola (MongoDB Atlas + JWT)',
+    collections: ['users', 'klubs', 'posisis', 'players'],
+    endpoints: ['/auth', '/klub', '/posisi', '/players'],
     status: 'running',
   });
 });
 
 // ---------- Route per modul ----------
 app.use('/auth', ensureDB, authRoutes);
+app.use('/klub', ensureDB, klubRoutes);
+app.use('/posisi', ensureDB, posisiRoutes);
 app.use('/players', ensureDB, playerRoutes);
 
 // ---------- Handler 404 dan error handler (paling bawah) ----------

@@ -1,11 +1,13 @@
 const playerModel = require("../models/playerModel");
+const klubModel = require("../models/klubModel");
+const posisiModel = require("../models/posisiModel");
 
-const POSISI_VALID = ["kiper", "bek", "gelandang", "penyerang"];
-
-function validasiInputPlayer(body) {
+async function validasiInputPlayer(body) {
   const {
     nama,
+    klubId,
     klub,
+    posisiId,
     posisi,
     nomorPunggung,
     kewarganegaraan,
@@ -20,17 +22,28 @@ function validasiInputPlayer(body) {
     detail.push("nama minimal 2 karakter");
   }
 
-  if (!klub || !String(klub).trim()) {
-    detail.push("klub wajib diisi");
+  // Resolusi relasi Klub (prioritas klubId, fallback nama/kode klub untuk kompatibilitas)
+  let klubDoc = null;
+  if (klubId) {
+    klubDoc = await klubModel.getKlubById(klubId);
+    if (!klubDoc) detail.push("klubId tidak ditemukan pada collection klubs");
+  } else if (klub && String(klub).trim()) {
+    klubDoc = await klubModel.findKlubByNamaAtauKode(klub);
+    if (!klubDoc) detail.push(`Klub "${klub}" tidak ditemukan pada collection klubs`);
+  } else {
+    detail.push("klub wajib dipilih");
   }
 
-  if (!posisi || !String(posisi).trim()) {
-    detail.push("posisi wajib diisi");
-  } else if (
-    typeof posisi !== "string" ||
-    !POSISI_VALID.includes(posisi.toLowerCase())
-  ) {
-    detail.push("posisi harus kiper, bek, gelandang, atau penyerang");
+  // Resolusi relasi Posisi (prioritas posisiId, fallback nama/kode posisi untuk kompatibilitas)
+  let posisiDoc = null;
+  if (posisiId) {
+    posisiDoc = await posisiModel.getPosisiById(posisiId);
+    if (!posisiDoc) detail.push("posisiId tidak ditemukan pada collection posisis");
+  } else if (posisi && String(posisi).trim()) {
+    posisiDoc = await posisiModel.findPosisiByNamaAtauKode(posisi);
+    if (!posisiDoc) detail.push(`Posisi "${posisi}" tidak ditemukan pada collection posisis`);
+  } else {
+    detail.push("posisi wajib dipilih");
   }
 
   if (
@@ -72,8 +85,10 @@ function validasiInputPlayer(body) {
   return {
     data: {
       nama: String(nama).trim(),
-      klub: String(klub).trim(),
-      posisi,
+      klubId: klubDoc.id,
+      klub: klubDoc.nama,
+      posisiId: posisiDoc.id,
+      posisi: posisiDoc.nama,
       nomorPunggung,
       kewarganegaraan: kewarganegaraan ? String(kewarganegaraan).trim() : "",
       alamat
@@ -83,22 +98,18 @@ function validasiInputPlayer(body) {
 
 async function getPlayers(req, res, next) {
   try {
-    const { posisi, klub, kota, sort, page, limit } = req.query;
+    const { posisi, posisiId, klub, klubId, kota, sort, page, limit } = req.query;
+    const filters = { posisi, posisiId, klub, klubId, kota, sort };
 
     if (page !== undefined || limit !== undefined) {
-      const hasil = await playerModel.getPlayersPaginated(
-        { posisi, klub, kota, sort },
-        { page, limit }
-      );
+      const hasil = await playerModel.getPlayersPaginated(filters, {
+        page,
+        limit
+      });
       return res.status(200).json(hasil);
     }
 
-    const players = await playerModel.getAllPlayers({
-      posisi,
-      klub,
-      kota,
-      sort
-    });
+    const players = await playerModel.getAllPlayers(filters);
     res.status(200).json(players);
   } catch (err) {
     next(err);
@@ -124,7 +135,7 @@ async function getPlayerById(req, res, next) {
 
 async function createPlayer(req, res, next) {
   try {
-    const { error, data } = validasiInputPlayer(req.body);
+    const { error, data } = await validasiInputPlayer(req.body);
     if (error) return next(error);
 
     const playerBaru = await playerModel.addPlayer(data);
@@ -150,7 +161,7 @@ async function updatePlayer(req, res, next) {
       return next(error);
     }
 
-    const { error, data } = validasiInputPlayer(req.body);
+    const { error, data } = await validasiInputPlayer(req.body);
     if (error) return next(error);
 
     const playerDiubah = await playerModel.updatePlayer(id, data);

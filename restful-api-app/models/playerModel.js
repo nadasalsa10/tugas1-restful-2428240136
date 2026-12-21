@@ -1,4 +1,6 @@
 const mongoose = require("mongoose");
+require("./klubModel");
+require("./posisiModel");
 
 const alamatSchema = new mongoose.Schema(
   {
@@ -11,13 +13,19 @@ const alamatSchema = new mongoose.Schema(
 const playerSchema = new mongoose.Schema(
   {
     nama: { type: String, required: true, trim: true },
-    klub: { type: String, required: true, trim: true },
-    posisi: {
-      type: String,
-      required: true,
-      lowercase: true,
-      enum: ["kiper", "bek", "gelandang", "penyerang"]
+    klubId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Klub",
+      required: true
     },
+    posisiId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Posisi",
+      required: true
+    },
+    // Ringkasan nama tersinkronisasi dari relasi Klub & Posisi
+    klub: { type: String, required: true, trim: true },
+    posisi: { type: String, required: true, lowercase: true, trim: true },
     nomorPunggung: {
       type: Number,
       required: true,
@@ -68,19 +76,37 @@ function normalisasiAlamat(alamat) {
 }
 
 function bangunFilter(filters = {}) {
-  const { posisi, klub, kota } =
+  const { posisi, posisiId, klub, klubId, kota } =
     typeof filters === "string" ? { posisi: filters } : filters || {};
 
   const query = {};
-  if (posisi) {
-    query.posisi = String(posisi).trim().toLowerCase();
+
+  if (posisiId && mongoose.Types.ObjectId.isValid(posisiId)) {
+    query.posisiId = posisiId;
+  } else if (posisi) {
+    const text = String(posisi).trim();
+    if (mongoose.Types.ObjectId.isValid(text)) {
+      query.posisiId = text;
+    } else {
+      query.posisi = text.toLowerCase();
+    }
   }
-  if (klub) {
-    query.klub = new RegExp(escapeRegex(String(klub).trim()), "i");
+
+  if (klubId && mongoose.Types.ObjectId.isValid(klubId)) {
+    query.klubId = klubId;
+  } else if (klub) {
+    const text = String(klub).trim();
+    if (mongoose.Types.ObjectId.isValid(text)) {
+      query.klubId = text;
+    } else {
+      query.klub = new RegExp(escapeRegex(text), "i");
+    }
   }
+
   if (kota) {
     query["alamat.kota"] = new RegExp(escapeRegex(String(kota).trim()), "i");
   }
+
   return query;
 }
 
@@ -99,10 +125,16 @@ function bangunSort(sort) {
   return { _id: -1 };
 }
 
+function populatePlayer(q) {
+  return q
+    .populate("klubId", "kode nama kota stadion")
+    .populate("posisiId", "kode nama deskripsi");
+}
+
 async function getAllPlayers(filters = {}) {
   const query = bangunFilter(filters);
   const sortObj = bangunSort(filters?.sort);
-  const docs = await Player.find(query).sort(sortObj);
+  const docs = await populatePlayer(Player.find(query).sort(sortObj));
   return docs.map((d) => d.toJSON());
 }
 
@@ -114,7 +146,7 @@ async function getPlayersPaginated(filters = {}, { page = 1, limit = 10 } = {}) 
   const skip = (pageAngka - 1) * limitAngka;
 
   const [docs, total] = await Promise.all([
-    Player.find(query).sort(sortObj).skip(skip).limit(limitAngka),
+    populatePlayer(Player.find(query).sort(sortObj).skip(skip).limit(limitAngka)),
     Player.countDocuments(query)
   ]);
 
@@ -130,35 +162,42 @@ async function getPlayersPaginated(filters = {}, { page = 1, limit = 10 } = {}) 
 
 async function getPlayerById(id) {
   if (!mongoose.Types.ObjectId.isValid(id)) return null;
-  const doc = await Player.findById(id);
+  const doc = await populatePlayer(Player.findById(id));
   return doc ? doc.toJSON() : null;
 }
 
 async function addPlayer(data) {
-  const doc = await Player.create({
+  const created = await Player.create({
     nama: data.nama,
+    klubId: data.klubId,
+    posisiId: data.posisiId,
     klub: data.klub,
     posisi: data.posisi.toLowerCase(),
     nomorPunggung: data.nomorPunggung,
     kewarganegaraan: data.kewarganegaraan,
     alamat: normalisasiAlamat(data.alamat)
   });
+  const doc = await populatePlayer(Player.findById(created._id));
   return doc.toJSON();
 }
 
 async function updatePlayer(id, data) {
   if (!mongoose.Types.ObjectId.isValid(id)) return null;
-  const doc = await Player.findByIdAndUpdate(
-    id,
-    {
-      nama: data.nama,
-      klub: data.klub,
-      posisi: data.posisi.toLowerCase(),
-      nomorPunggung: data.nomorPunggung,
-      kewarganegaraan: data.kewarganegaraan,
-      alamat: normalisasiAlamat(data.alamat)
-    },
-    { new: true, runValidators: true }
+  const doc = await populatePlayer(
+    Player.findByIdAndUpdate(
+      id,
+      {
+        nama: data.nama,
+        klubId: data.klubId,
+        posisiId: data.posisiId,
+        klub: data.klub,
+        posisi: data.posisi.toLowerCase(),
+        nomorPunggung: data.nomorPunggung,
+        kewarganegaraan: data.kewarganegaraan,
+        alamat: normalisasiAlamat(data.alamat)
+      },
+      { new: true, runValidators: true }
+    )
   );
   return doc ? doc.toJSON() : null;
 }
@@ -169,6 +208,27 @@ async function deletePlayer(id) {
   return Boolean(doc);
 }
 
+async function countPlayersByKlubId(klubId) {
+  if (!mongoose.Types.ObjectId.isValid(klubId)) return 0;
+  return Player.countDocuments({ klubId });
+}
+
+async function countPlayersByPosisiId(posisiId) {
+  if (!mongoose.Types.ObjectId.isValid(posisiId)) return 0;
+  return Player.countDocuments({ posisiId });
+}
+
+async function syncKlubNamaOnPlayers(klubId, namaBaru) {
+  await Player.updateMany({ klubId }, { $set: { klub: namaBaru } });
+}
+
+async function syncPosisiNamaOnPlayers(posisiId, namaBaru) {
+  await Player.updateMany(
+    { posisiId },
+    { $set: { posisi: namaBaru.toLowerCase() } }
+  );
+}
+
 module.exports = {
   Player,
   getAllPlayers,
@@ -176,5 +236,9 @@ module.exports = {
   getPlayerById,
   addPlayer,
   updatePlayer,
-  deletePlayer
+  deletePlayer,
+  countPlayersByKlubId,
+  countPlayersByPosisiId,
+  syncKlubNamaOnPlayers,
+  syncPosisiNamaOnPlayers
 };
