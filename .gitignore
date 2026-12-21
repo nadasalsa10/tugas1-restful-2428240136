@@ -1,0 +1,5 @@
+node_modules/
+.env
+restful-api-app/.env
+.vercel
+2428240136-frontend/
