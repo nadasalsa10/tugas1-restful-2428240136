@@ -36,8 +36,26 @@ function validasiKlub(body) {
 
 async function getKlub(req, res, next) {
   try {
-    const list = await klubModel.getAllKlub();
-    res.status(200).json(list);
+    const [list, allPlayers] = await Promise.all([
+      klubModel.getAllKlub(),
+      playerModel.getAllPlayers()
+    ]);
+
+    const hitungPerKlub = {};
+    for (const p of allPlayers) {
+      const kId =
+        p.klubId && typeof p.klubId === "object"
+          ? String(p.klubId.id || p.klubId._id)
+          : String(p.klubId || "");
+      if (kId) hitungPerKlub[kId] = (hitungPerKlub[kId] || 0) + 1;
+    }
+
+    const hasil = list.map((k) => ({
+      ...k,
+      jumlahPemain: hitungPerKlub[String(k.id)] || 0
+    }));
+
+    res.status(200).json(hasil);
   } catch (err) {
     next(err);
   }
@@ -51,7 +69,13 @@ async function getKlubById(req, res, next) {
       err.status = 404;
       return next(err);
     }
-    res.status(200).json(item);
+
+    const players = await playerModel.getAllPlayers({ klubId: item.id });
+    res.status(200).json({
+      ...item,
+      jumlahPemain: players.length,
+      players
+    });
   } catch (err) {
     next(err);
   }
